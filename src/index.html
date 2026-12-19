@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow,noarchive,nosnippet" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Private access</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/gate.css" />
+    <script type="module" src="/gate.js"></script>
+  </head>
+  <body>
+    <main id="gate">
+      <section id="access" aria-labelledby="heading" hidden>
+        <h1 id="heading">Enter access code</h1>
+        <div id="dots" role="status" aria-atomic="true">
+          <span id="progress"></span>
+        </div>
+        <p id="notice" role="alert"></p>
+        <div id="keypad" role="group" aria-label="Numeric keypad"></div>
+      </section>
+      <p id="unavailable" role="alert" hidden>Access unavailable.</p>
+      <button id="retry" hidden>Connection unavailable. Try again</button>
+    </main>
+  </body>
+</html>

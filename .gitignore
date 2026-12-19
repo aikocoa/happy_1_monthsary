@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.private/
+.env
+.env.*
+!.env.example
+*.sqlite*
+results/
+*.log
+.DS_Store
+.private-test-*/
