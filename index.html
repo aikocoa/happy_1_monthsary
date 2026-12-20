@@ -9,87 +9,26 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
     />
-    <title>Private invitation</title>
+    <title>For my pretty girl.</title>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="./assets/index-DhVUkC_3.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BkQabp9V.css">
+    <script type="module" crossorigin src="./assets/index-D063shes.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DzA0l7DW.css">
   </head>
   <body>
-    <main id="gate">
-      <form id="invitation" autocomplete="off" aria-labelledby="title">
-        <div class="mark" aria-hidden="true">
-          <svg
-            width="52"
-            height="44"
-            viewBox="0 0 52 44"
-            fill="none"
-            stroke="currentColor"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-            stroke-width="1.35"
-          >
-            <rect x="6" y="10" width="40" height="27" rx="3.5" />
-            <path d="m7 12 17 13q2 1.5 4 0l17-13M7.5 35 21 23m10 0 13.5 12" />
-            <path
-              fill="currentColor"
-              stroke="#060606"
-              d="M26 18q1.2 5.7 6.8 6.8Q27.2 26 26 32q-1.2-6-6.8-7.2Q24.8 23.7 26 18Z"
-            />
-          </svg>
+    <main id="gate" class="passcode">
+      <section id="access" aria-labelledby="heading" aria-describedby="directions">
+        <div id="key-intro">
+          <h1 id="heading" tabindex="-1" aria-describedby="directions progress">For my pretty girl.</h1>
+          <p id="directions">Enter passcode.</p>
         </div>
-        <h1 id="title">Private invitation</h1>
-        <p class="intro">
-          Send your request code to your inviter.<br />
-          Keep this tab open while you wait.
-        </p>
-        <div class="label-row">
-          <label for="request">Your request code</label>
-          <button type="button" id="copy" aria-label="Copy request code" disabled>
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <rect x="7" y="7" width="10" height="11" rx="2" />
-              <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v.5" />
-            </svg>
-            <span>Copy code</span>
-          </button>
+        <div id="dots">
+          <span id="progress" role="status"></span>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
-        <textarea
-          id="request"
-          rows="3"
-          readonly
-          aria-busy="true"
-          spellcheck="false"
-          placeholder="Preparing your code…"
-          autocomplete="off"
-        ></textarea>
-        <div class="label-row">
-          <label for="response">Authorization response</label>
-          <button type="button" id="paste" disabled>
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <rect x="7" y="2" width="6" height="4" rx="1.5" />
-              <path d="M7 4H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
-            </svg>
-            Paste
-          </button>
-        </div>
-        <textarea
-          id="response"
-          placeholder="Paste the response you received"
-          rows="2"
-          maxlength="1200"
-          disabled
-          autocomplete="off"
-          autocorrect="off"
-          autocapitalize="off"
-          spellcheck="false"
-          aria-describedby="feedback"
-        ></textarea>
-        <button type="submit" id="authorize" disabled>
-          <span>Unlock experience</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
-        </button>
-        <p id="feedback" role="status" aria-live="polite"></p>
-      </form>
-      <noscript>This invitation requires JavaScript.</noscript>
+        <div id="notice" role="status"></div>
+        <div id="keypad"></div>
+        <noscript>Please enable JavaScript.</noscript>
+      </section>
     </main>
   </body>
 </html>
