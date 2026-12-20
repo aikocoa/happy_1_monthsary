@@ -4344,11 +4344,12 @@ void main(){
   float release=kind>5.5?1.1:kind>4.5?2.1:kind<1.5?3.6:4.55;
   release+=1.55*q.x+.46*surface.z;
   float flight=smoothstep(release,9.3+1.45*q.y,depart);
-  if(depart<0. && age<=-4.2 && dustAlpha<.003){
+  float lead=kind>4.5?6.2:4.2;
+  if(depart<0. && age<=-lead && dustAlpha<.003){
     gl_Position=vec4(3.,3.,3.,1.);return;
   }
-  if(grow>=0. && age> -4.2 && flight<1.){
-    float arrival=smoothstep(-4.2,0.,age);
+  if(grow>=0. && age> -lead && flight<1.){
+    float arrival=smoothstep(-lead,0.,age);
     vec3 p=pose2.xyz;
     float t=1.;
     vec3 n=axis(address,2),along=axis(address,5);
@@ -4435,12 +4436,12 @@ void main(){
     size=mix(mix(size,dustSize,smoothstep(.0,.2,flight)),height*titleScale,smoothstep(.5,1.,flight));
     color=mix(color,vec4(pearl,.16+.53*q.x),smoothstep(0.,.33,flight));
     color=mix(color,vec4(tone,opacity),smoothstep(.54,1.,flight));
-    if(depart>=25.8) {
-      float scatter=smoothstep(25.8+r.x*1.55,29.7+q.y*1.3,depart);
+    if(depart>=34.5) {
+      float scatter=smoothstep(34.5+r.x*1.55,38.2+q.y*1.3,depart);
       centre=mix(centre,space,scatter)+sin(3.14159*scatter)*turn(scatter*3.9+q.z*5.)*vec2(.2,.13*r.y);
       size=mix(size,dustSize,scatter);
       color=mix(color,vec4(pearl,dustAlpha),scatter);
-      if(depart>=31.){
+      if(depart>=42.){
         vec4 reading=texelFetch(landing,address,0);
         float dawn=depart-31.;
         vec3 graphite=vec3(.162,.149,.154);
@@ -4495,13 +4496,802 @@ void main(){
   eye.z-=bias;
   gl_Position=projectionMatrix*eye;
 }
-`,d6=[[0,`CHARACTER_GATHERING`],[4,`STEM_GROWTH`],[8,`LEAF_GROWTH`],[11,`BUD_FORMATION`],[15,`FLOWER_BLOOM`],[25.5,`WRAPPING_FORMATION`],[33,`RIBBON_FORMATION`],[41,`BOUQUET_INSPECTION`]],f6=[[0,`BOUQUET_DISSOLUTION`],[6,`ANNIVERSARY_FORMATION`],[10.8,`TYPOGRAPHIC_FIREWORKS`],[25.8,`PARTICLE_DRIFT`],[31,`CHARACTER_REASSEMBLY`],[41.5,`LETTER_READING`]];function p6(e,t){return e.findLast(([e])=>e<=t)[1]}var m6=_e.smoothstep,h6=matchMedia(`(prefers-reduced-motion: reduce)`),g6=[0,2433830,8550775,0xf2dcdb,0xfff9ee,0xffffff].map(e=>new Z(e).convertLinearToSRGB()),_6=new Z;function eb(){let e=document.createElement(`main`);e.id=`stage`,e.innerHTML=`
+`;
+
+const revisedStart=(function(api){
+const { Color, DoubleSide, GLSL3, InstancedBufferAttribute, MathUtils, Mesh, OrthographicCamera, RawShaderMaterial, Scene, Vector3, Vector4, WebGLRenderer, mergeGeometries, batchSize, pages, Orbit, sculpture, makeAtlas, indexArtwork, layout, clearTargets, assign, celebration, vertex, fragment, occlusionVertex } = api;
+// Purely visual layer. Uses only the shuffled, authorized artwork glyphs.
+// Time is supplied by the existing animation clock, so replay and visibility work naturally.
+const palette = ['#f8c6d4', '#f9e4bc', '#e4b8fa', '#98d6ff', '#d9f1d7', '#f47b99', '#fff3db'];
+const bursts = [
+    [0.2, .22, .26, .25, 0, 0], [1.8, .78, .27, .28, 1, 3], [3.4, .18, .74, .22, 2, 2],
+    [4.9, .81, .72, .23, 3, 1], [6.2, .49, .19, .31, 4, 1], [7.6, .13, .35, .19, 0, 5],
+    [8.7, .86, .42, .23, 2, 3], [10.1, .36, .78, .27, 3, 4], [11.4, .68, .74, .25, 1, 2],
+    [12.6, .26, .22, .28, 2, 0], [13.1, .75, .22, .31, 4, 1], [14.5, .50, .79, .28, 0, 5],
+    [15.7, .12, .22, .24, 1, 3], [16.2, .87, .22, .26, 1, 2], [16.9, .32, .19, .28, 3, 0],
+    [17.1, .69, .19, .30, 3, 4], [17.8, .50, .24, .34, 4, 1], [18.5, .18, .73, .28, 2, 5],
+    [18.7, .83, .74, .30, 2, 3], [19.5, .50, .76, .35, 0, 0],
+]; // start, x, y, radius as fraction of short dimension, style, hue
+function clamp01(t) { return Math.max(0, Math.min(1, t)); }
+function smooth(a, b, t) { const v = clamp01((t - a) / (b - a)); return v * v * (3 - 2 * v); }
+function seeded(seed) { return () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; }; }
+function createAtmosphere(stage, glyphs) {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'atmosphere';
+    canvas.setAttribute('aria-hidden', 'true');
+    stage.insertBefore(canvas, stage.querySelector('#announcement'));
+    const ctx = canvas.getContext('2d');
+    if (!ctx)
+        return { draw() { }, clear() { }, dispose() { canvas.remove(); } };
+    const rnd = seeded(0x5324cd19);
+    const small = matchMedia('(pointer:coarse)').matches;
+    const dust = Array.from({ length: small ? 300 : 560 }, (_, i) => ({ x: rnd(), y: rnd(), speed: .05 + rnd() * .18, phase: rnd() * 6.283, depth: rnd(), size: rnd(), glyph: glyphs[Math.floor(rnd() * glyphs.length)] || '·', i }));
+    const shells = bursts.map(([start, x, y, r, style, hue], i) => { const rand = seeded(17993 + i * 45931); return { start, x, y, r, style, hue, stars: Array.from({ length: small ? 74 : 116 }, (_, j) => ({ angle: j / (small ? 74 : 116) * Math.PI * 2 + (rand() - .5) * .09, speed: .48 + rand() * .52, twinkle: rand(), lag: rand() * .32, shade: rand() })) }; });
+    let w = 0, h = 0, last = -100, lastGrow = -1, lastDepart = -1;
+    function clear() { ctx.clearRect(0, 0, w, h); last = -100; lastGrow = lastDepart = -1; }
+    function draw(clock, grow, depart, zoom) {
+        if (clock < last)
+            last = -100;
+        if (lastGrow === grow && lastDepart === depart && clock - last < .034)
+            return;
+        if (clock - last < .025 && clock >= last && Math.abs(grow - lastGrow) < .4 && Math.abs(depart - lastDepart) < .4)
+            return;
+        last = clock;
+        lastGrow = grow;
+        lastDepart = depart;
+        if (w !== innerWidth || h !== innerHeight) {
+            w = innerWidth;
+            h = innerHeight;
+            const d = Math.min(devicePixelRatio, 1.5);
+            canvas.width = Math.round(w * d);
+            canvas.height = Math.round(h * d);
+            ctx.setTransform(d, 0, 0, d, 0, 0);
+        }
+        const c = ctx;
+        c.clearRect(0, 0, w, h);
+        const short = Math.min(w, h);
+        const fade = depart < 0 ? 1 : 1 - smooth(0, 8, depart);
+        const ambient = smooth(3, 14, grow) * fade * (1 - .94 * smooth(1.6, 6, zoom));
+        if (ambient > .001) {
+            c.globalCompositeOperation = 'screen';
+            const g = c.createRadialGradient(w * .5, h * .44, 0, w * .5, h * .44, short * .69);
+            g.addColorStop(0, 'rgba(49,16,36,0)');
+            g.addColorStop(.58, 'rgba(64,24,47,0.10)');
+            g.addColorStop(1, 'rgba(12,5,15,0)');
+            c.globalAlpha = ambient;
+            c.fillStyle = g;
+            c.fillRect(0, 0, w, h);
+            const wrapping = smooth(24, 27, grow) * (1 - smooth(33, 37, grow));
+            for (const p of dust) {
+                const orbit = p.phase + clock * p.speed * .24;
+                let x = (p.x + .017 * Math.sin(orbit)) * w, y = ((p.y + clock * p.speed * .008) % 1) * h;
+                const ex = (x - w * .5) / (short * .43), ey = (y - h * .45) / (h * .43);
+                const outside = smooth(.78, 1.36, Math.hypot(ex, ey));
+                let alpha = ambient * (.11 + .38 * p.depth) * outside * (.72 + .28 * Math.sin(clock * .8 + p.phase));
+                // Secondary character currents remain visible while the wrapping closes.
+                if (p.i % 4 === 0 && wrapping > .01) {
+                    const a = p.phase + clock * .34;
+                    const radius = (.09 + .31 * p.depth) * short;
+                    x = w * .5 + Math.cos(a) * radius;
+                    y = h * .64 + Math.sin(a) * radius * .48;
+                    alpha = ambient * wrapping * (.16 + .45 * p.depth);
+                }
+                if (alpha < .015)
+                    continue;
+                c.globalAlpha = alpha;
+                c.fillStyle = palette[p.i % 3 === 0 ? 1 : 0];
+                const size = .45 + p.size * 1.05;
+                if (p.i % 6 === 0 && p.depth > .64) {
+                    c.font = `${Math.max(3, short * .006)}px Georgia`;
+                    c.fillText(p.glyph, x, y);
+                }
+                else {
+                    c.beginPath();
+                    c.arc(x, y, size, 0, Math.PI * 2);
+                    c.fill();
+                }
+            }
+        }
+        const seconds = depart - 10.8;
+        if (seconds > -.7 && seconds < 24) {
+            c.globalCompositeOperation = 'screen';
+            const sceneFade = 1 - smooth(21.5, 24, seconds);
+            const mist = c.createRadialGradient(w * .5, h * .47, 0, w * .5, h * .47, short * .8);
+            mist.addColorStop(0, 'rgba(20,7,26,0)');
+            mist.addColorStop(.64, 'rgba(26,13,49,.17)');
+            mist.addColorStop(1, 'rgba(0,0,0,0)');
+            c.globalAlpha = sceneFade;
+            c.fillStyle = mist;
+            c.fillRect(0, 0, w, h);
+            for (const b of shells) {
+                const age = seconds - b.start;
+                if (age < 0 || age > 5.4)
+                    continue;
+                const cx = b.x * w, cy = b.y * h, R = b.r * short;
+                const col = palette[b.hue];
+                if (age < .85) {
+                    const u = age / .85;
+                    const y = cy + (h - cy) * (1 - u) ** 1.4;
+                    const x = cx + Math.sin((1 - u) * 2) * short * .028;
+                    c.globalAlpha = sceneFade * .7;
+                    c.strokeStyle = col;
+                    c.lineWidth = 1.3;
+                    c.beginPath();
+                    c.moveTo(x, y + short * .05);
+                    c.lineTo(x, y);
+                    c.stroke();
+                    c.fillStyle = '#fff4d9';
+                    c.fillRect(x - 1, y - 1, 2, 2);
+                    continue;
+                }
+                const t = age - .85, life = b.style === 4 ? 4.45 : 3.65;
+                const fadeOut = 1 - smooth(life * .35, life, t);
+                if (fadeOut <= 0)
+                    continue;
+                const flash = 1 - smooth(0, .32, t);
+                if (flash > .001) {
+                    const glow = c.createRadialGradient(cx, cy, 0, cx, cy, R * .46);
+                    glow.addColorStop(0, 'rgba(255,237,205,.28)');
+                    glow.addColorStop(1, 'rgba(255,190,180,0)');
+                    c.globalAlpha = flash * .7 * sceneFade;
+                    c.fillStyle = glow;
+                    c.fillRect(cx - R, cy - R, R * 2, R * 2);
+                }
+                for (const p of b.stars) {
+                    const tt = Math.max(0, t - p.lag);
+                    const rr = R * (1 - Math.exp(-tt * 1.45)) * p.speed;
+                    const a = p.angle;
+                    const fall = short * (b.style === 4 ? .105 : .055) * tt * tt / 3;
+                    const form = b.style === 0 ? (.63 + .37 * Math.abs(Math.cos(a * 3))) : b.style === 3 ? (p.shade > .55 ? .57 : 1) : 1;
+                    const xx = cx + Math.cos(a) * rr * form;
+                    const yy = cy + Math.sin(a) * rr * form + fall;
+                    const prevT = Math.max(0, tt - (b.style === 4 ? .5 : .16 + .13 * p.shade));
+                    const pr = R * (1 - Math.exp(-prevT * 1.45)) * p.speed;
+                    const px = cx + Math.cos(a) * pr * form;
+                    const py = cy + Math.sin(a) * pr * form + short * (b.style === 4 ? .105 : .055) * prevT * prevT / 3;
+                    const shield = 1 - .86 * (1 - smooth(.06, .20, Math.abs(yy / h - .5))) * (1 - smooth(.27, .48, Math.abs(xx / w - .5)));
+                    const twinkle = .5 + .5 * Math.sin(t * 18 + p.twinkle * 19);
+                    c.globalAlpha = sceneFade * fadeOut * shield * (.5 + .5 * p.shade) * (b.style === 2 ? .65 + .35 * twinkle : 1);
+                    c.strokeStyle = p.shade > .87 ? '#fff4dc' : col;
+                    c.lineWidth = b.style === 4 ? 1.1 : .8 + p.shade * .7;
+                    c.beginPath();
+                    c.moveTo(px, py);
+                    c.lineTo(xx, yy);
+                    c.stroke();
+                    c.fillStyle = p.shade > .78 ? '#fff6e8' : col;
+                    c.beginPath();
+                    c.arc(xx, yy, .65 + 1.0 * p.shade, 0, Math.PI * 2);
+                    c.fill();
+                    if (b.style === 2 && tt > .65 && p.shade > .68) {
+                        const spread = short * .016 * (1 - Math.exp(-(tt - .65) * 3));
+                        c.globalAlpha *= .55;
+                        c.beginPath();
+                        c.moveTo(xx - spread, yy);
+                        c.lineTo(xx + spread, yy);
+                        c.moveTo(xx, yy - spread);
+                        c.lineTo(xx, yy + spread);
+                        c.stroke();
+                    }
+                }
+            }
+        }
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+    }
+    return { draw, clear, dispose() { canvas.remove(); } };
+}
+const formation = [
+    [0, 'CHARACTER_GATHERING'],
+    [4, 'STEM_GROWTH'],
+    [8, 'LEAF_GROWTH'],
+    [11, 'BUD_FORMATION'],
+    [15, 'FLOWER_BLOOM'],
+    [25.5, 'WRAPPING_FORMATION'],
+    [33, 'RIBBON_FORMATION'],
+    [41, 'BOUQUET_INSPECTION'],
+];
+const ending = [
+    [0, 'BOUQUET_DISSOLUTION'],
+    [6, 'ANNIVERSARY_FORMATION'],
+    [10.8, 'TYPOGRAPHIC_FIREWORKS'],
+    [34.5, 'PARTICLE_DRIFT'],
+    [40, 'LETTER_READING'],
+];
+function cue(list, t) {
+    return list.findLast(([seconds]) => seconds <= t)[1];
+}
+const ease = MathUtils.smoothstep;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const night = [0x000000, 0x252326, 0x827977, 0xf2dcdb, 0xfff9ee, 0xffffff].map((hex) => new Color(hex).convertLinearToSRGB());
+const sky = new Color();
+function background(progress) {
+    const k = progress * (night.length - 1), j = Math.min(night.length - 2, Math.floor(k));
+    return sky.lerpColors(night[j], night[j + 1], k - j).convertSRGBToLinear();
+}
+function ui() {
+    const stage = document.createElement('main');
+    stage.id = 'stage';
+    stage.innerHTML = `
     <canvas aria-label="Drag or use arrow keys to turn. Pinch, scroll or use plus and minus to zoom. Press Enter to touch a flower, brackets to choose another, or Home to reset."></canvas>
     <p id="announcement" role="status"></p>
     <h1 id="anniversary" hidden><span>HAPPY ONE MONTH</span> ANNIVERSARY</h1>
     <button id="reset" hidden>Reset view</button>
     <button id="skip" hidden>Skip animation</button>
+    <nav id="replay-controls" aria-label="Animation controls" hidden><button id="replay-formation" type="button">↻ Flowers</button><button id="replay-celebration" type="button">↻ Fireworks</button></nav>
     <div id="actions" hidden>
       <p id="hint" hidden></p>
       <button id="next">Continue</button>
-    </div>`;let t=document.createElement(`main`);t.id=`letter`,t.inert=!0,t.innerHTML=`<article tabindex="-1"></article><button id="again">see your flowers again</button>`;let n=t.querySelector(`article`);document.body.classList.add(`showing`),document.body.append(e);let r=e.querySelector(`#hint`);return r.textContent=matchMedia(`(pointer:coarse)`).matches?`drag to turn · pinch to look closer`:`drag to turn · zoom to look closer`,{stage:e,reader:t,announcement:e.querySelector(`#announcement`),anniversary:e.querySelector(`#anniversary`),article:n,hint:r,canvas:e.querySelector(`canvas`),reset:e.querySelector(`#reset`),skip:e.querySelector(`#skip`),actions:e.querySelector(`#actions`),next:e.querySelector(`#next`),again:t.querySelector(`#again`)}}async function tb(e,t){let{stage:n,reader:r,article:i,hint:a,canvas:o,announcement:s,anniversary:c,reset:l,skip:u,actions:d,next:f,again:p}=eb(),m=`SCRAMBLED_CHARACTER_FIELD`,h,g,_,v=0,y=!1,b=0;function x(){h&&(cancelAnimationFrame(v),m=`LETTER_READING`,_&&(_.enabled=!1),n.hidden=!0,r.classList.add(`landed`),r.style.removeProperty(`opacity`),r.inert=!1,document.body.classList.remove(`showing`),p.hidden=!g||y,scrollTo(0,0),i.focus({preventScroll:!0}))}function S(){h&&(h.data=``),h=void 0,i.replaceChildren(),r.remove(),r.inert=!0,r.classList.remove(`landed`),r.style.removeProperty(`opacity`),g?.wipe()}async function C(){if(!(m===`PASSCODE`||h)){cancelAnimationFrame(v),m=`PASSCODE`,_&&(_.enabled=!1),s.textContent=``,n.hidden=d.hidden=l.hidden=u.hidden=!0;try{h=document.createTextNode(await t())}catch{location.reload();return}if(i.append(h),document.body.prepend(r),!g||y)return x();try{g.reassemble()}catch{w()}}}function w(){if(cancelAnimationFrame(v),_&&(_.enabled=!1),g?.wipe(),g=void 0,p.hidden=!0,m!==`LETTER_READING`){if(h)return x();m!==`PASSCODE`&&(m=`STATIC_ANNIVERSARY`,o.hidden=u.hidden=l.hidden=a.hidden=!0,n.hidden=c.hidden=d.hidden=d.inert=!1,n.style.opacity=`1`,f.onclick=C)}}if(u.onclick=()=>h?x():C(),p.onclick=()=>{if(m===`LETTER_READING`&&g&&!y){S(),scrollTo(0,0),document.body.classList.add(`showing`),n.classList.remove(`light`),n.style.opacity=`1`,n.hidden=u.hidden=!1;try{g.replay()}catch{w()}}},window.addEventListener(`pagehide`,()=>{cancelAnimationFrame(v),clearTimeout(b),S()}),h6.addEventListener(`change`,()=>{h6.matches&&w()}),scrollTo(0,0),h6.matches)return w();try{if(await Promise.all([document.fonts.load(`20px "Source Serif"`),document.fonts.load(`200px "Instrument Serif"`)]),h6.matches||!o.getContext(`webgl2`,{alpha:!1,antialias:!1}))return w();g=T(),u.hidden=!1}catch{w()}function T(){let t=new py({canvas:o,alpha:!1,antialias:!1});t.debug.onShaderError=(e,t,n,r)=>{throw console.error(e.getShaderInfoLog(n),e.getShaderInfoLog(r)),Error(`Graphics unavailable`)};let i=new ei,c=new cd(-5,5,5,-5,.1,60),S=_3(e),{geometry:T,proxy:E,centres:D,count:O,levels:k,ids:A}=g3(matchMedia(`(pointer:coarse)`).matches?34e4:488e3);t6(S,A,k[0]);let j=new ac(new Float32Array(O*4),4);T.setAttribute(`reading`,j);let M=D.map(e=>new ht(e.x,e.y,e.z,-100));T.setAttribute(`party`,new ac(new Float32Array(O*4),4));let P=_y(T),F={...P.uniforms,clockTime:{value:0},grow:{value:-1},depart:{value:-1},aspect:{value:1},pixelHeight:{value:1},atlasSide:{value:S.side},detail:{value:1},titleScale:{value:1},daylight:{value:0},flowers:{value:M},smallType:{value:e6(S,!1)},bookType:{value:e6(S,!0)}},ee=new pl({uniforms:F,glslVersion:N,vertexShader:c6,fragmentShader:l6,side:2,transparent:!0,depthWrite:!0});ee.forceSinglePass=!0;let I=new tc(P.geometry,ee);I.frustumCulled=!1,i.add(I);let te={value:.03},L=new tc(my(E.children.map(e=>e.geometry)),new pl({uniforms:{bias:te},glslVersion:N,vertexShader:u6,fragmentShader:`precision highp float; out vec4 c; void main(){c=vec4(0.);}`,side:2,colorWrite:!1,depthWrite:!0}));i.add(L);let ne=0,R=-1,z=-1,B=0,V=-10;_=new i2(o,c,E,e=>{h6.matches||(M[e].w=ne,V=ne)});let re=_;l.onclick=()=>re.reset(h6.matches);let ie=new W,ae=1,oe=1,se=0,ce=0,le=0,ue=Math.min(devicePixelRatio,2);function H(){t.setPixelRatio(ue),t.setSize(innerWidth,innerHeight,!1),F.pixelHeight.value=o.height}function de(){et=0,H(),ae=innerWidth/innerHeight,F.aspect.value=ae;let e=Math.max(innerHeight<720?5.32:5.03,3.3/ae),t=innerHeight<480?0:.32;c.top=e-t,c.bottom=-e-t,c.left=-e*ae,c.right=e*ae,c.updateProjectionMatrix(),h?(i6(h,S,A,j),F.landing.value.needsUpdate=!0):z>=0&&fe()}function fe(){let e=s6(O,ae);T.getAttribute(`party`).array.set(e),F.celebrationTable.value.needsUpdate=!0}function pe(e){e<=0||le<5||me||(se+=e,++ce<30&&(ce<8||se/ce<.068))||(se/ce>.039?ue>1.25?(ue=Math.max(1,ue-.5),H()):oe=Math.max(0,oe-1):se/ce<.019&&oe<2&&R>=0&&oe++,se=0,ce=0)}let me=!1,he=1,ge=0,U=0,et=0,tt=c.matrixWorld.clone(),nt=c.projectionMatrix.clone();function G(e){if(le++,pe(e),m===`BOUQUET_INSPECTION`||z>=0)re.update(e);else{let e=m6(R,18.5,22.5)*(1-m6(R,24.1,28.5)),t=.31*Math.sin(R*.126)*(1-m6(R,13,21))-.21*m6(R,25,32)*(1-m6(R,33,40)),n=ie.clone().lerp(D[0],e);c.position.setFromSphericalCoords(20,Math.PI/2-.13963-.095*e,t).add(n),c.lookAt(n),c.zoom=1+e*1.28,c.updateProjectionMatrix()}let s=Math.min(2,oe+m6(c.zoom,2,6));re.enabled&&(a.hidden=c.zoom>1.12),he+=_e.clamp(s-he,-e*1.4,e*1.4);let l=Math.floor(he),d=Math.round(_e.lerp(k[l],k[Math.min(2,l+1)],he-l));F.activeCount.value=R<0?Math.min(d,54e3):z>31?k[0]:d,P.geometry.instanceCount=Math.ceil(F.activeCount.value/256),F.detail.value=Math.sqrt(O/d),F.titleScale.value=1.65*Math.sqrt(23e4/d),F.clockTime.value=ne,F.grow.value=R,F.depart.value=z;let f=m6(z,31.2,40.1);if(F.daylight.value=f,t.setClearColor(function(e){let t=e*(g6.length-1),n=Math.min(g6.length-2,Math.floor(t));return _6.lerpColors(g6[n],g6[n+1],t-n).convertSRGBToLinear()}(f)),n.classList.toggle(`light`,f>.51),ee.depthWrite=R>=0&&z<6,z>=28&&z<32.3&&(n.style.opacity=String(z<31?1-m6(z,28,30.35):m6(z,31,32.2))),z>=40.4){u.hidden=!0;let e=m6(z,40.4,41.5);r.style.opacity=`1`,n.style.opacity=String(1-e)}L.visible=R===41&&c.zoom>1.2&&z<1,te.value=.026+7.5*(1-m6(c.zoom,1.2,3.7))**4+.145*(1-m6(ne-V,1.4,3));let p=re.enabled&&ne-V>3.6&&Math.abs(s-he)<.001;(me=p&&tt.equals(c.matrixWorld)&&nt.equals(c.projectionMatrix)&&ge===o.height&&U===o.width&&et===d)||(p?(tt.copy(c.matrixWorld),nt.copy(c.projectionMatrix),ge=o.height,U=o.width,et=d):et=0,t.render(i,c))}function rt(){m=`BOUQUET_INSPECTION`,s.textContent=`The bouquet is ready. Explore the flowers, or choose Continue.`,R=41,z=-1,re.reset(!0),re.enabled=!0,et=0,d.inert=!1,d.hidden=a.hidden=l.hidden=!1}function it(e){if(at())try{let t=B?Math.max(0,Math.min(.25,(e-B)/1e3)):0;if(B=e,ne+=t,z>=0){if((z+=t)>=31&&!h){z=31,C();return}let e=p6(f6,z);if(e===`TYPOGRAPHIC_FIREWORKS`&&m!==e&&(s.textContent=`Happy one month anniversary!`),(m=e)===`LETTER_READING`)return x()}else R>=0&&R<41?(R+=t,(m=p6(d6,R))===`BOUQUET_INSPECTION`&&rt()):R<0&&ne>=3&&(d.hidden=!1);G(t),K()}catch{w()}}function at(){return!document.hidden&&!y&&!n.hidden&&m!==`STATIC_ANNIVERSARY`}function K(){cancelAnimationFrame(v),at()&&(v=requestAnimationFrame(it))}return f.onclick=()=>{if(d.hidden||d.inert)return;d.inert=!0;let e=d.animate([{opacity:1},{opacity:0}],h6.matches?0:400);if(e.onfinish=()=>{d.inert&&(d.hidden=!0)},m===`SCRAMBLED_CHARACTER_FIELD`)s.textContent=`Your flowers are growing.`,R=0,m=`CHARACTER_GATHERING`;else if(m===`BOUQUET_INSPECTION`){if(h6.matches)return w();re.enabled=!1,re.reset(),l.hidden=!0,s.textContent=``,z=0,m=`BOUQUET_DISSOLUTION`;try{fe()}catch{w()}}},window.addEventListener(`resize`,()=>{if(!(!g||n.hidden||y))try{de()}catch{w()}}),document.addEventListener(`visibilitychange`,()=>{et=0,B=0,K()}),o.addEventListener(`webglcontextlost`,e=>{e.preventDefault(),y=!0,p.hidden=!0,cancelAnimationFrame(v),b=window.setTimeout(()=>{y&&w()},4500)}),o.addEventListener(`webglcontextrestored`,()=>{if(clearTimeout(b),y=!1,g&&(p.hidden=!1,!n.hidden)){B=0;try{de(),K()}catch{w()}}}),de(),K(),{wipe(){r6(j),F.landing.value.needsUpdate=!0},reassemble(){R=41,z=31,B=0,m=`CHARACTER_REASSEMBLY`,re.reset(!0),n.style.opacity=`0`,n.hidden=u.hidden=!1,de(),K()},replay(){M.forEach(e=>e.w=-100),rt(),B=0,de(),K()}}}}export{tb as start};
+    </div>`;
+    const reader = document.createElement('main');
+    reader.id = 'letter';
+    reader.inert = true;
+    reader.innerHTML = `<div class="letter-paper"><header class="letter-head"><span class="letter-kicker">A MONTH OF US</span><span class="letter-ornament" aria-hidden="true">✧</span><span class="letter-subtitle">Flowers I couldn't bring you</span><span class="letter-rule"></span></header><nav class="letter-nav" aria-label="Letter navigation"><button id="letter-bottom" type="button">To the end ↓</button></nav><article tabindex="-1"></article><footer class="letter-footer"><span aria-hidden="true">✧</span><p>One month, and all the words in between.</p><nav aria-label="Replay the experience"><button id="again" type="button">↻ Replay flowers</button><button id="again-celebration" type="button">↻ Replay fireworks</button><button id="again-letter" type="button">↻ Reveal letter again</button><button id="letter-top" type="button">Back to top ↑</button></nav></footer></div>`;
+    const article = reader.querySelector('article');
+    document.body.classList.add('showing');
+    document.body.append(stage);
+    const hint = stage.querySelector('#hint');
+    hint.textContent = matchMedia('(pointer:coarse)').matches
+        ? 'drag to turn · pinch to look closer'
+        : 'drag to turn · zoom to look closer';
+    return {
+        stage,
+        reader,
+        announcement: stage.querySelector('#announcement'),
+        anniversary: stage.querySelector('#anniversary'),
+        article,
+        hint,
+        canvas: stage.querySelector('canvas'),
+        reset: stage.querySelector('#reset'),
+        skip: stage.querySelector('#skip'),
+        actions: stage.querySelector('#actions'),
+        next: stage.querySelector('#next'),
+        again: reader.querySelector('#again'),
+    };
+}
+async function start(glyphs, askForLetter) {
+    const { stage, reader, article, hint, canvas, announcement, anniversary, reset, skip, actions, next, again, } = ui();
+    const replayControls = stage.querySelector('#replay-controls');
+    const replayFormation = stage.querySelector('#replay-formation');
+    const replayCelebration = stage.querySelector('#replay-celebration');
+    const againCelebration = reader.querySelector('#again-celebration');
+    const againLetter = reader.querySelector('#again-letter');
+    let unlockedText;
+    let pendingLetter;
+    let state = 'SCRAMBLED_CHARACTER_FIELD';
+    let node;
+    let motion;
+    let orbit;
+    let raf = 0, lost = false, restoreTimer = 0;
+    function read() {
+        if (!node)
+            return;
+        cancelAnimationFrame(raf);
+        state = 'LETTER_READING';
+        if (orbit)
+            orbit.enabled = false;
+        stage.hidden = true;
+        reader.classList.add('landed');
+        reader.style.removeProperty('opacity');
+        reader.inert = false;
+        document.body.classList.remove('showing');
+        again.hidden = againCelebration.hidden = !motion || lost;
+        scrollTo(0, 0);
+        article.focus({ preventScroll: true });
+        if (!reduced.matches)
+            reader.querySelector('.letter-paper')?.animate([{ opacity: 0, transform: 'translateY(15px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 1250, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    }
+    function forgetLetter() {
+        if (node)
+            node.data = '';
+        node = undefined;
+        article.replaceChildren();
+        reader.remove();
+        reader.inert = true;
+        reader.classList.remove('landed');
+        reader.style.removeProperty('opacity');
+        motion?.wipe();
+    }
+    function showLetter(text) {
+        unlockedText = text;
+        node = document.createTextNode(text);
+        article.append(node);
+        document.body.prepend(reader);
+        read();
+    }
+    function replay(which) {
+        if (!motion || lost)
+            return;
+        forgetLetter();
+        scrollTo(0, 0);
+        document.body.classList.add('showing');
+        stage.classList.remove('light');
+        stage.style.opacity = '1';
+        stage.hidden = skip.hidden = false;
+        replayControls.hidden = false;
+        try {
+            motion.replay(which);
+        }
+        catch {
+            fallback();
+        }
+    }
+    async function unlock() {
+        if (state === 'PASSCODE' || node)
+            return;
+        cancelAnimationFrame(raf);
+        state = 'PASSCODE';
+        if (orbit)
+            orbit.enabled = false;
+        announcement.textContent = '';
+        stage.hidden = actions.hidden = reset.hidden = skip.hidden = true;
+        if (unlockedText !== undefined) {
+            showLetter(unlockedText);
+            return;
+        }
+        const gate = document.getElementById('gate');
+        if (pendingLetter) {
+            gate.hidden = false;
+            return;
+        }
+        try {
+            pendingLetter = askForLetter();
+            // Leave the existing keypad promise and attempt counter intact during replay.
+            if (motion && !lost) {
+                const nav = document.createElement('nav');
+                nav.className = 'keypad-replay';
+                nav.setAttribute('aria-label', 'Replay before reading');
+                for (const [label, kind] of [['↻ Flowers', 'formation'], ['↻ Fireworks', 'celebration']]) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = label;
+                    button.onclick = () => { if (!motion || lost || document.getElementById('keypad')?.inert || state !== 'PASSCODE')
+                        return; gate.hidden = true; replay(kind); };
+                    nav.append(button);
+                }
+                gate.querySelector('#access')?.append(nav);
+            }
+            const text = await pendingLetter;
+            pendingLetter = undefined;
+            showLetter(text);
+        }
+        catch {
+            location.reload();
+        }
+    }
+    function fallback() {
+        cancelAnimationFrame(raf);
+        if (orbit)
+            orbit.enabled = false;
+        motion?.wipe();
+        motion?.disposeAtmosphere();
+        replayControls.hidden = true;
+        motion = undefined;
+        again.hidden = againCelebration.hidden = true;
+        if (state === 'LETTER_READING')
+            return;
+        if (node)
+            return read();
+        if (state === 'PASSCODE')
+            return;
+        state = 'STATIC_ANNIVERSARY';
+        canvas.hidden = skip.hidden = reset.hidden = hint.hidden = true;
+        stage.hidden = anniversary.hidden = actions.hidden = actions.inert = false;
+        stage.style.opacity = '1';
+        next.onclick = unlock;
+    }
+    skip.onclick = () => (node ? read() : unlock());
+    again.onclick = () => replay('formation');
+    againCelebration.onclick = () => replay('celebration');
+    replayFormation.onclick = () => replay('formation');
+    replayCelebration.onclick = () => replay('celebration');
+    againLetter.onclick = () => { if (unlockedText !== undefined) {
+        forgetLetter();
+        showLetter(unlockedText);
+    } };
+    reader.querySelector('#letter-bottom').onclick = () => reader.querySelector('.letter-footer')?.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'end' });
+    reader.querySelector('#letter-top').onclick = () => window.scrollTo({ top: 0, behavior: reduced.matches ? 'instant' : 'smooth' });
+    window.addEventListener('pagehide', () => {
+        cancelAnimationFrame(raf);
+        clearTimeout(restoreTimer);
+        unlockedText = undefined;
+        pendingLetter = undefined;
+        forgetLetter();
+    });
+    reduced.addEventListener('change', () => {
+        if (reduced.matches)
+            fallback();
+    });
+    scrollTo(0, 0);
+    if (reduced.matches)
+        return fallback();
+    try {
+        await Promise.all([
+            document.fonts.load('20px "Source Serif"'),
+            document.fonts.load('200px "Instrument Serif"'),
+        ]);
+        if (reduced.matches || !canvas.getContext('webgl2', { alpha: false, antialias: false }))
+            return fallback();
+        motion = createMotion();
+        skip.hidden = false;
+    }
+    catch {
+        fallback();
+    }
+    function createMotion() {
+        const atmosphere = createAtmosphere(stage, glyphs);
+        const renderer = new WebGLRenderer({ canvas, alpha: false, antialias: false });
+        renderer.debug.onShaderError = (_gl, _prog, vs, fs) => {
+            console.error(_gl.getShaderInfoLog(vs), _gl.getShaderInfoLog(fs));
+            throw Error('Graphics unavailable');
+        };
+        const scene = new Scene();
+        const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 60);
+        const index = indexArtwork(glyphs);
+        const smallDisplay = matchMedia('(pointer:coarse)').matches;
+        const { geometry, proxy, centres, count, levels, ids } = sculpture(smallDisplay ? 340000 : 488000);
+        assign(index, ids, levels[0]);
+        const targets = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
+        geometry.setAttribute('reading', targets);
+        const flowers = centres.map((p) => new Vector4(p.x, p.y, p.z, -100));
+        geometry.setAttribute('party', new InstancedBufferAttribute(new Float32Array(count * 4), 4));
+        const batch = pages(geometry);
+        const uniforms = {
+            ...batch.uniforms,
+            clockTime: { value: 0 },
+            grow: { value: -1 },
+            depart: { value: -1 },
+            aspect: { value: 1 },
+            pixelHeight: { value: 1 },
+            atlasSide: { value: index.side },
+            detail: { value: 1 },
+            titleScale: { value: 1 },
+            daylight: { value: 0 },
+            flowers: { value: flowers },
+            smallType: { value: makeAtlas(index, false) },
+            bookType: { value: makeAtlas(index, true) },
+        };
+        const material = new RawShaderMaterial({
+            uniforms,
+            glslVersion: GLSL3,
+            vertexShader: vertex,
+            fragmentShader: fragment,
+            side: DoubleSide,
+            transparent: true,
+            depthWrite: true,
+        });
+        material.forceSinglePass = true;
+        const object = new Mesh(batch.geometry, material);
+        object.frustumCulled = false;
+        scene.add(object);
+        const bias = { value: 0.03 };
+        const depthOnly = new Mesh(mergeGeometries(proxy.children.map((m) => m.geometry)), new RawShaderMaterial({
+            uniforms: { bias },
+            glslVersion: GLSL3,
+            vertexShader: occlusionVertex,
+            fragmentShader: 'precision highp float; out vec4 c; void main(){c=vec4(0.);}',
+            side: DoubleSide,
+            colorWrite: false,
+            depthWrite: true,
+        }));
+        scene.add(depthOnly);
+        let autoGrow = false;
+        let clock = 0, grow = -1, depart = -1, previous = 0, lastTouch = -10;
+        orbit = new Orbit(canvas, camera, proxy, (id) => {
+            if (reduced.matches)
+                return;
+            flowers[id].w = clock;
+            lastTouch = clock;
+        });
+        const controls = orbit;
+        reset.onclick = () => controls.reset(reduced.matches);
+        const origin = new Vector3();
+        let aspect = 1;
+        let quality = 1, avg = 0, samples = 0, frames = 0;
+        let ratio = Math.min(devicePixelRatio, 2);
+        function resolution() {
+            renderer.setPixelRatio(ratio);
+            renderer.setSize(innerWidth, innerHeight, false);
+            uniforms.pixelHeight.value = canvas.height;
+        }
+        function resize() {
+            lastLimit = 0;
+            resolution();
+            aspect = innerWidth / innerHeight;
+            uniforms.aspect.value = aspect;
+            const h = Math.max(innerHeight < 720 ? 5.32 : 5.03, 3.3 / aspect);
+            const gutter = innerHeight < 480 ? 0 : 0.32;
+            camera.top = h - gutter;
+            camera.bottom = -h - gutter;
+            camera.left = -h * aspect;
+            camera.right = h * aspect;
+            camera.updateProjectionMatrix();
+            if (node) {
+                layout(node, index, ids, targets);
+                uniforms.landing.value.needsUpdate = true;
+            }
+            else if (depart >= 0)
+                prepareCelebration();
+        }
+        function prepareCelebration() {
+            const values = celebration(count, aspect);
+            const party = geometry.getAttribute('party');
+            party.array.set(values);
+            uniforms.celebrationTable.value.needsUpdate = true;
+        }
+        // One persistent prefix of shuffled originals with progressively denser
+        // interleaved copies. Conserve fill rate before reducing the type budget.
+        function adapt(dt) {
+            if (dt <= 0 || frames < 5 || resting)
+                return;
+            avg += dt;
+            if (++samples < 30 && (samples < 8 || avg / samples < 0.068))
+                return;
+            if (avg / samples > 0.039) {
+                if (ratio > 1.25) {
+                    ratio = Math.max(1, ratio - 0.5);
+                    resolution();
+                }
+                else
+                    quality = Math.max(0, quality - 1);
+            }
+            else if (avg / samples < 0.019 && quality < 2 && grow >= 0)
+                quality++;
+            avg = 0;
+            samples = 0;
+        }
+        let resting = false;
+        let lod = 1, lastHeight = 0, lastWidth = 0, lastLimit = 0;
+        const lastView = camera.matrixWorld.clone(), lastProjection = camera.projectionMatrix.clone();
+        function draw(dt) {
+            frames++;
+            adapt(dt);
+            if (state === 'BOUQUET_INSPECTION' || depart >= 0)
+                controls.update(dt);
+            else {
+                const close = ease(grow, 18.5, 22.5) * (1 - ease(grow, 24.1, 28.5));
+                const yaw = 0.31 * Math.sin(grow * 0.126) * (1 - ease(grow, 13, 21)) -
+                    0.21 * ease(grow, 25, 32) * (1 - ease(grow, 33, 40));
+                const focus = origin.clone().lerp(centres[0], close);
+                camera.position.setFromSphericalCoords(20, Math.PI / 2 - 0.13963 - 0.095 * close, yaw).add(focus);
+                camera.lookAt(focus);
+                camera.zoom = 1 + close * 1.28;
+                camera.updateProjectionMatrix();
+            }
+            const wanted = Math.min(2, quality + ease(camera.zoom, 2, 6));
+            if (controls.enabled)
+                hint.hidden = camera.zoom > 1.12;
+            lod += MathUtils.clamp(wanted - lod, -dt * 1.4, dt * 1.4);
+            const level = Math.floor(lod);
+            const limit = Math.round(MathUtils.lerp(levels[level], levels[Math.min(2, level + 1)], lod - level));
+            uniforms.activeCount.value = grow < 0 ? Math.min(limit, 54000) : limit;
+            batch.geometry.instanceCount = Math.ceil(uniforms.activeCount.value / batchSize);
+            uniforms.detail.value = Math.sqrt(count / limit);
+            uniforms.titleScale.value = 1.65 * Math.sqrt(230000 / limit);
+            uniforms.clockTime.value = clock;
+            uniforms.grow.value = grow;
+            uniforms.depart.value = depart;
+            const dawn = 0;
+            uniforms.daylight.value = dawn;
+            renderer.setClearColor(background(dawn));
+            stage.classList.toggle('light', dawn > 0.51);
+            material.depthWrite = grow >= 0 && depart < 6;
+            atmosphere.draw(clock, grow, depart, camera.zoom);
+            if (depart >= 36 && depart < 40) {
+                // Finish the drift with a beat of black before the keypad. The
+                // reassembly clock stays stopped until decryption succeeds.
+                stage.style.opacity = String(1 - ease(depart, 36, 39.8));
+            }
+            depthOnly.visible = grow === 41 && camera.zoom > 1.2 && depart < 1;
+            bias.value =
+                0.026 +
+                    7.5 * (1 - ease(camera.zoom, 1.2, 3.7)) ** 4 +
+                    0.145 * (1 - ease(clock - lastTouch, 1.4, 3));
+            // Avoid repainting a motionless, high-density sculpture indefinitely.
+            const rest = controls.enabled && clock - lastTouch > 3.6 && Math.abs(wanted - lod) < 0.001;
+            resting =
+                rest &&
+                    lastView.equals(camera.matrixWorld) &&
+                    lastProjection.equals(camera.projectionMatrix) &&
+                    lastHeight === canvas.height &&
+                    lastWidth === canvas.width &&
+                    lastLimit === limit;
+            if (resting)
+                return;
+            if (rest) {
+                lastView.copy(camera.matrixWorld);
+                lastProjection.copy(camera.projectionMatrix);
+                lastHeight = canvas.height;
+                lastWidth = canvas.width;
+                lastLimit = limit;
+            }
+            else
+                lastLimit = 0;
+            renderer.render(scene, camera);
+        }
+        function inspect() {
+            state = 'BOUQUET_INSPECTION';
+            announcement.textContent = 'The bouquet is ready. Explore the flowers, or choose Continue.';
+            grow = 41;
+            depart = -1;
+            controls.reset(true);
+            controls.enabled = true;
+            lastLimit = 0;
+            actions.inert = false;
+            actions.hidden = hint.hidden = reset.hidden = replayControls.hidden = false;
+        }
+        function frame(ms) {
+            if (!playing())
+                return;
+            try {
+                const dt = previous ? Math.max(0, Math.min(0.25, (ms - previous) / 1000)) : 0;
+                previous = ms;
+                clock += dt;
+                if (depart >= 0) {
+                    depart += dt;
+                    if (depart >= 40) {
+                        depart = 40;
+                        void unlock();
+                        return;
+                    }
+                    const nextState = cue(ending, depart);
+                    if (nextState === 'TYPOGRAPHIC_FIREWORKS' && state !== nextState)
+                        announcement.textContent = 'Happy one month anniversary!';
+                    state = nextState;
+                    if (state === 'LETTER_READING')
+                        return read();
+                }
+                else if (grow >= 0 && grow < 41) {
+                    grow += dt;
+                    state = cue(formation, grow);
+                    if (state === 'BOUQUET_INSPECTION')
+                        inspect();
+                }
+                else if (grow < 0 && clock >= 3) {
+                    if (autoGrow) {
+                        autoGrow = false;
+                        grow = 0;
+                        state = 'CHARACTER_GATHERING';
+                    }
+                    else {
+                        actions.inert = false;
+                        actions.hidden = false;
+                        replayControls.hidden = false;
+                    }
+                }
+                draw(dt);
+                schedule();
+            }
+            catch {
+                fallback();
+            }
+        }
+        function playing() {
+            return !document.hidden && !lost && !stage.hidden && state !== 'STATIC_ANNIVERSARY';
+        }
+        function schedule() {
+            cancelAnimationFrame(raf);
+            if (playing())
+                raf = requestAnimationFrame(frame);
+        }
+        next.onclick = () => {
+            if (actions.hidden || actions.inert)
+                return;
+            actions.inert = true;
+            const outgoing = actions.animate([{ opacity: 1 }, { opacity: 0 }], reduced.matches ? 0 : 400);
+            outgoing.onfinish = () => {
+                if (actions.inert)
+                    actions.hidden = true;
+            };
+            if (state === 'SCRAMBLED_CHARACTER_FIELD') {
+                announcement.textContent = 'Your flowers are growing.';
+                grow = 0;
+                replayControls.hidden = false;
+                state = 'CHARACTER_GATHERING';
+            }
+            else if (state === 'BOUQUET_INSPECTION') {
+                if (reduced.matches)
+                    return fallback();
+                controls.enabled = false;
+                controls.reset();
+                reset.hidden = true;
+                announcement.textContent = '';
+                depart = 0;
+                state = 'BOUQUET_DISSOLUTION';
+                try {
+                    prepareCelebration();
+                }
+                catch {
+                    fallback();
+                }
+            }
+        };
+        window.addEventListener('resize', () => {
+            if (!motion || stage.hidden || lost)
+                return;
+            try {
+                resize();
+            }
+            catch {
+                fallback();
+            }
+        });
+        document.addEventListener('visibilitychange', () => {
+            lastLimit = 0;
+            previous = 0;
+            schedule();
+        });
+        canvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            lost = true;
+            again.hidden = true;
+            cancelAnimationFrame(raf);
+            restoreTimer = window.setTimeout(() => {
+                if (lost)
+                    fallback();
+            }, 4500);
+        });
+        canvas.addEventListener('webglcontextrestored', () => {
+            clearTimeout(restoreTimer);
+            lost = false;
+            if (!motion)
+                return;
+            again.hidden = false;
+            if (stage.hidden)
+                return;
+            previous = 0;
+            try {
+                resize();
+                schedule();
+            }
+            catch {
+                fallback();
+            }
+        });
+        resize();
+        schedule();
+        return {
+            wipe() {
+                clearTargets(targets);
+                uniforms.landing.value.needsUpdate = true;
+            },
+            disposeAtmosphere() { atmosphere.dispose(); },
+            replay(which) {
+                flowers.forEach((f) => (f.w = -100));
+                clock = 0;
+                previous = 0;
+                lastTouch = -10;
+                lastLimit = 0;
+                stage.style.opacity = '1';
+                controls.reset(true);
+                controls.enabled = false;
+                actions.getAnimations().forEach(a => a.cancel());
+                actions.inert = true;
+                actions.hidden = hint.hidden = reset.hidden = true;
+                anniversary.hidden = true;
+                next.textContent = 'Continue';
+                atmosphere.clear();
+                if (which === 'formation') {
+                    autoGrow = true;
+                    grow = -1;
+                    depart = -1;
+                    state = 'SCRAMBLED_CHARACTER_FIELD';
+                    announcement.textContent = 'Your flowers are growing again.';
+                }
+                else {
+                    autoGrow = false;
+                    grow = 41;
+                    depart = 0;
+                    state = 'BOUQUET_DISSOLUTION';
+                    announcement.textContent = '';
+                    prepareCelebration();
+                }
+                resize();
+                schedule();
+            },
+        };
+    }
+}
+
+return start;
+})({Color:Z,DoubleSide:2,GLSL3:N,InstancedBufferAttribute:ac,MathUtils:_e,Mesh:tc,OrthographicCamera:cd,RawShaderMaterial:pl,Scene:ei,Vector3:W,Vector4:ht,WebGLRenderer:py,mergeGeometries:my,batchSize:256,pages:_y,Orbit:i2,sculpture:g3,makeAtlas:e6,indexArtwork:_3,layout:i6,clearTargets:r6,assign:t6,celebration:s6,vertex:c6,fragment:l6,occlusionVertex:u6});
+export {revisedStart as start};
